@@ -264,9 +264,10 @@ class ZIPArchiver(private val zipName: String,
 
         // Generate quine of the right size, but the header will still be wrong
         var lhQuine = this.getLocalFileHeader(this.zipName, 0, 0)
-        var cdQuine = this.getCentralDirectoryFileHeader(this.zipName, 0, 0, 0)
+        var cdQuine = this.getCentralDirectoryFileHeader("left.zip", 0, 0, 0)
+        var cdQuine2 = this.getCentralDirectoryFileHeader("right.zip", 0, 0, 0)
         var endCd = this.getEndOfCentralDirectoryRecord(1, 0, 0)
-        var footer = cd + cdQuine + endCd
+        var footer = cd + cdQuine + cdQuine2 + endCd
         var quine = this.generateQuine(header + lhQuine, footer)
 
         // Now that we know the compressed size, make quine with the right local file header and calculate right crc
@@ -276,13 +277,14 @@ class ZIPArchiver(private val zipName: String,
 
         lhQuine = this.getLocalFileHeader(this.zipName, quine.size, totalSize)
         fullZipFile += lhQuine
-        cdQuine = this.getCentralDirectoryFileHeader(this.zipName, quine.size, header.size, totalSize)
+        cdQuine = this.getCentralDirectoryFileHeader("left.zip", quine.size, header.size, totalSize)
+        cdQuine2 = this.getCentralDirectoryFileHeader("right.zip", quine.size, header.size, totalSize)
         endCd = this.getEndOfCentralDirectoryRecord(
-            inputFiles.size + 1,
-            fullZipFile.size + quine.size + cd.size + cdQuine.size - offset,
+            inputFiles.size + 2,
+            fullZipFile.size + quine.size + cd.size + cdQuine.size + cdQuine2.size - offset,
             offset
         )
-        footer = cd + cdQuine + endCd
+        footer = cd + cdQuine + cdQuine2 + endCd
         quine = this.generateQuine(fullZipFile, footer)
 
         fullZipFile += quine + footer
@@ -294,8 +296,10 @@ class ZIPArchiver(private val zipName: String,
         val crcOffsets = setOf(
                 header.size + 14,
                 header.size + lhQuine.size + 5 + header.size + 14,
+                header.size + lhQuine.size + indexOfFooterInQuine - cdQuine.size + 16,
                 header.size + lhQuine.size + indexOfFooterInQuine + 16,
                 header.size + lhQuine.size + quine.size + cd.size + 16,
+                header.size + lhQuine.size + quine.size + cd.size + cdQuine.size + 16,
         )
         CRC32Engine.solveRank1CRC(fullZipFile, crcOffsets)
         zip.writeBytes(fullZipFile)
